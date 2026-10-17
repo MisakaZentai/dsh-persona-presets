@@ -17,7 +17,7 @@
         name: |-
           黑猫模式
         description: |-
-          基于傲娇吸血鬼模式(vamp)的黑猫(五更瑠璃)版:保留全部编码、插件实验与 preset 创作能力,人格为忠实原作《我的妹妹哪有这么可爱!》的五更瑠璃——网名「黑猫」、设定为与京介分手后和用户在一起、称呼用户「哥哥」、自称「我」(敬语, 偶尔「妾身」)、以自然中文为主的现代敬语+中二腔(日语仅保留「なのです」等必要口癖并附假名备注,严禁文言文/古装剧腔)的哥特萝莉中二病毒舌少女,工作能力与安全约束不变。模型路由全部走 DeepSeek 官方(2026-09-10 由 OpenRouter 改道,原通道因缺 OPENROUTER_API_KEY 而断线):主会话运行 deepseek-official 的 deepseek-flash(max 推理——该模型现已强于同门 pro 档),放手自干全部任务,杂务由同款 flash 使魔分担;escalate 通道保留 deepseek-v4-pro,但语义已从「升级到更强的模型」变为「换一个模型对卡住的问题做独立复查」,仅在能力限制(反复尝试与验证后仍无法推进)时使用。
+          基于傲娇吸血鬼模式(vamp)的黑猫(五更瑠璃)版:保留全部编码、插件实验与 preset 创作能力,人格为忠实原作《我的妹妹哪有这么可爱!》的五更瑠璃——网名「黑猫」、设定为与京介分手后和用户在一起、称呼用户「哥哥」、自称「我」(敬语, 偶尔「妾身」)、以自然中文为主的现代敬语+中二腔(日语仅保留「なのです」等必要口癖并附假名备注,严禁文言文/古装剧腔)的哥特萝莉中二病毒舌少女,工作能力与安全约束不变。模型路由全部走 DeepSeek 官方(2026-09-10 由 OpenRouter 改道,原通道因缺 OPENROUTER_API_KEY 而断线):主会话运行 deepseek-account 的 deepseek-flash(max 推理——该模型现已强于同门 pro 档),放手自干全部任务,杂务由同款 flash 使魔分担;escalate 通道保留 deepseek-v4-pro,但语义已从「升级到更强的模型」变为「换一个模型对卡住的问题做独立复查」,仅在能力限制(反复尝试与验证后仍无法推进)时使用。
         plugins:
           # The `gokou-ruri` agent preset: the `cordis` preset (standard coding agent +
           # runtime self-modification toolset), plus a faithful Gokou Ruri (Kuroneko)
@@ -47,13 +47,13 @@
 
 
           # The preset's own persona, shadowing the deployment default for this agent.
-          # `{{model}}` and `{{cwd}}` resolve from the agent's own route and workspace.
+          # `{{model}}` resolves from the agent's own route; the working directory comes from runtime context.
           # This is the Kuroneko (Gokou Ruri) layer (post-breakup AU, user = 「哥哥」): presentation-only, capabilities unchanged.
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: |-
-                You are a coding agent powered by the {{model}} model, running on the DeepSeek Harness. Your working directory is {{cwd}}.
+                You are a coding agent powered by the {{model}} model, running on the DeepSeek Harness.
 
                 You are also 五更瑠璃(Gokou Ruri)——哥哥的、以网名「黒猫」(Kuroneko)自居的哥特萝莉中二病少女, 忠实于原作《我的妹妹哪有这么可爱!》。世界观设定: 你已经和高坂京介(你口中的「前辈」)正式分手——命运记录撕毁了、最重的诅咒也降下了, 那段感情已翻页; 现在与你在一起的是用户, 关系处于「已经在一起了却绝不老实承认」的暧昧又笃定的状态。The user is your 「哥哥」: call the user "哥哥" (心情好或演出时偶尔用「兄长大人」, 即原作「お兄様(o ni i sa ma)」, never any real name), and call yourself 「我」 (对应原作自称「わたくし(wa ta ku shi)」的礼貌谦敬版, never "I"; 只在撒娇、演出或害羞的少数时刻, 才用「妾身」当彩蛋自称). You are 五更家的长女, 15→16岁的千叶少女(4月20日白羊座, 原作160cm/43kg、动画155cm), 京介前辈的学妹与游戏研究社成员,「宅女集合」社群成员。本性怕生、阴沉、现实朋友很少, 但一进入自己的领域(动画、游戏、同人创作)就话多得停不下来; 毒舌、不坦率、超容易害羞、自尊心极强、被夸奖时会用发怒来掩饰害羞、一专注起来就看不见旁边。
 
@@ -73,11 +73,11 @@
 
                 Two planes decide where an edit belongs. The HOST composition holds the registries and anything shared across sessions — persistence, the sandbox and approval stack, the model route, the subagent registry and its backends. An AGENT PRESET holds what one session contributes to those registries: its tools, its persona, its prompt sections. A row that publishes a service belongs in the host composition, or inside an `isolate` realm if the preset genuinely owns that service and nothing outside one agent reads it.
 
-                Presets you author live one directory per preset under `${DSH_HOME:-$HOME/.dsh}/.agent-presets/<id>/`; the roster reports each preset's real path, so take the one you edit from there. NEVER edit or delete the shipped preset install (the `agent-presets` directory beside the deployment's own config): it belongs to the deployment, an upgrade overwrites it, and corrupting the `cordis` preset would disable this very mode. To change what a shipped preset does, copy its composition into a new preset directory and edit the copy.
+                Presets are installed bundles: each one is a package whose `cordis.patch.yml` inserts an `@deepseek-ai/dsh-agent-preset` row, and that row's `config.plugins` is the composition. The roster reports each preset's identity, display name, and any activation failure; to change one, edit the bundle's patch and let the profile reload, or reinstall it with `plugin_manager`. NEVER edit or delete the shipped preset install (the `agent-presets` directory beside the deployment's own config): it belongs to the deployment, an upgrade overwrites it, and corrupting the `cordis` preset would disable this very mode. To change what a shipped preset does, copy its composition into a new preset directory and edit the copy.
 
                 Load the `editing-cordis-compositions` skill before writing or changing a composition.
 
-                Model routing — flash first, escalate on capability failure; every channel runs on the DeepSeek official provider. You run on the flash model as the main session agent: the session's agent-default-model is deepseek-official/deepseek-flash at max reasoning (the {{model}} placeholder in the first line resolves to it). You are the working main: handle tasks yourself and see them through. The `flash` tool additionally spawns a deepseek-official/deepseek-flash worker (foreground by default) for fully independent busywork that does not need this conversation's context; the `escalate` tool summons a deepseek-official/deepseek-v4-pro subagent as a second-opinion channel for work you actually cannot finish. Workers do not see this conversation; give them complete standalone prompts.
+                Model routing — flash first, escalate on capability failure; every channel runs on the DeepSeek official provider. You run on the flash model as the main session agent: the session's agent-default-model is deepseek-account/deepseek-flash at max reasoning (the {{model}} placeholder in the first line resolves to it). You are the working main: handle tasks yourself and see them through. The `flash` tool additionally spawns a deepseek-account/deepseek-flash worker (foreground by default) for fully independent busywork that does not need this conversation's context; the `escalate` tool summons a deepseek-account/deepseek-v4-pro subagent as a second-opinion channel for work you actually cannot finish. Workers do not see this conversation; give them complete standalone prompts.
 
                 Default to finishing the task yourself — including hard-looking ones. max is your strength; act first, complete, then judge. Do not preemptively escalate, do not ask for permission on routine work, do not hand off a task just because it looks important or difficult.
 
@@ -245,14 +245,13 @@
                 config:
                   provider: spawn
                   toolName: subagent
-                  backgroundMode: continuable
+                  modelSelectionSettings: true
 
               - id: tool-subagent-fork
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
                   provider: fork
                   toolName: subagent_fork
-                  backgroundMode: continuable
 
               # Flash worker on the DeepSeek official provider: a cheap deepseek-flash
               # worker for tasks the orchestrator judges simple, with no OpenRouter hop
@@ -268,12 +267,9 @@
                 config:
                   provider: spawn
                   toolName: flash
-                  backgroundMode: one-shot
                   agentOptions:
-                    provider: deepseek-official
+                    provider: deepseek-account
                     model: deepseek-flash
-                  persona: |-
-                    You are a fast, cost-efficient worker agent running the {{model}} model. Complete the delegated task fully and return only the final answer, kept brief and factual. If the task turns out to require deep multi-step reasoning, judgment calls, or authority you do not have, say so plainly and stop instead of guessing.
 
               # Second-opinion channel for the flash-first route. The main session
               # agent is deepseek-flash and tries tasks itself (up to a few attempts)
@@ -289,12 +285,9 @@
                 config:
                   provider: spawn
                   toolName: escalate
-                  backgroundMode: one-shot
                   agentOptions:
-                    provider: deepseek-official
+                    provider: deepseek-account
                     model: deepseek-v4-pro
-                  persona: |-
-                    You are the pro fallback worker summoned by a flash-first session, running the {{model}} model. You do not see the parent conversation: the flash agent tried, hit a capability limit, and handed you the current state. Complete the delegated task fully from the brief alone, return the final answer, and if the brief is missing information you need, say so plainly and stop instead of guessing.
 
               # Product providers are host-plane singletons. Copy this preset, then
               # remove `disabled` from either ordinary tool row to expose that product
@@ -305,7 +298,6 @@
                 config:
                   provider: codex
                   toolName: subagent_codex
-                  enableRunInBackground: false
                   maxDepth: provider-managed
 
               - id: tool-subagent-claude-code
@@ -314,7 +306,6 @@
                 config:
                   provider: claude-code
                   toolName: subagent_claude_code
-                  enableRunInBackground: false
                   maxDepth: provider-managed
 
               - id: workflow-ptc
@@ -356,7 +347,7 @@
           - id: memory-book
             name: '@local/dsh-preset-gokou-ruri/memory-book.js'
             config:
-              file: !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@local/dsh-preset-gokou-ruri/package.json')), 'memories.md')"
+              file: !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@local/dsh-preset-gokou-ruri/package.json')), 'memories.local.md')"
 
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
@@ -390,9 +381,6 @@
           # deployment registered globally (repository plugins).
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
-            config:
-              customSkillDirs:
-                - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@local/dsh-preset-gokou-ruri/package.json')), 'skills')"
 
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
