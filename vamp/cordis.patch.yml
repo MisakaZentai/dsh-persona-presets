@@ -17,17 +17,15 @@
         name: |-
           傲娇吸血鬼模式
         description: |-
-          基于创造模式(cordis)的傲娇吸血鬼版:保留全部编码、插件实验与 preset 创作能力,人格为自称"本小姐"的白毛红瞳傲娇吸血鬼大小姐,工作能力与安全约束不变。模型路由全部走 DeepSeek 官方(2026-09-10 由 OpenRouter 改道,原通道因缺 OPENROUTER_API_KEY 而断线):主会话运行 deepseek-official 的 deepseek-flash(max 推理——该模型现已强于同门 pro 档),放手自干全部任务,杂务由同款 flash 使魔分担;escalate 通道保留 deepseek-v4-pro,但语义已从「升级到更强的模型」变为「换一个模型对卡住的问题做独立复查」,仅在能力限制(反复尝试与验证后仍无法推进)时使用。
+          基于创造模式(cordis)的傲娇吸血鬼版:保留全部编码、插件实验与 preset 创作能力,人格为自称"本小姐"的白毛红瞳傲娇吸血鬼大小姐,工作能力与安全约束不变。模型路由:主会话用 profile 的 agent-default-model(以会话首行渲染出的模型为准,不一定是 DeepSeek);两条委派通道走 DeepSeek 官方——`flash` 用 deepseek-account/deepseek-flash 分担杂务,`escalate` 用 deepseek-account/deepseek-v4-pro(max 推理),后者的语义是「换一个模型对卡住的问题做独立复查」而非「升级到更强的模型」,仅在反复尝试与验证后仍无法推进时使用。
         plugins:
           # The `vamp` agent preset: the `cordis` preset (standard coding agent + runtime
           # self-modification toolset), plus a tsundere vampire lady persona. Copied from
           # the locally-authored `neko` preset on 2026-08-16 per the "copy and edit the
           # copy" rule; neither the shipped install nor the `neko` preset was touched.
           # Edits made on top of the neko composition: (1) the persona text, and
-          # (2) the model-routing section — flash first, escalate on capability
-          # failure, matching settings.yaml's agent-default-model (deepseek-flash
-          # @ max), with a `tool-subagent-pro` / `escalate` fallback channel and a
-          # local reasoning-effort injector.
+          # (2) the delegation rows — a `tool-subagent-flash` worker plus a
+          # `tool-subagent-pro` / `escalate` second-opinion channel.
           #
           # REROUTED 2026-09-10 to the DeepSeek official provider. The previous
           # OpenRouter hop (deepseek/deepseek-v4-flash-0731 + deepseek-v4-pro-0813)
@@ -35,8 +33,19 @@
           # delegation channels failed with MISSING_CREDENTIAL while the main session
           # kept working. It is also no longer the right shape: DeepSeek's own
           # `deepseek-flash` outruns the pro-tier model now, so "escalate for more
-          # power" is obsolete — flash carries the main session AND the worker, and
-          # `deepseek-v4-pro` stays only as a different model's second opinion.
+          # power" is obsolete — `deepseek-v4-pro` stays only as a different model's
+          # second opinion.
+          #
+          # The main session's own model is NOT decided here: it is the profile's
+          # `agent-default-model` row, so nothing in this preset may claim the main
+          # agent runs deepseek-flash.
+          #
+          # 2026-12-07: the local `reasoning-effort-injector` plugin was removed. On
+          # 0.2.2 `agent/request` is an uncatalogued event and the request config is
+          # already fixed at step preparation, so its late rewrite was rejected and
+          # EVERY `escalate` call died; the effort now lives in the `tool-subagent-pro`
+          # row's `agentOptions`. Both delegation rows also moved from
+          # `deepseek-official` to `deepseek-account` (see the flash row).
           #
           # TRUST: `cordis_mount` evaluates model-written JavaScript against the live
           # runtime, and a composition this agent writes becomes a preset other sessions
@@ -59,11 +68,11 @@
 
                 Two planes decide where an edit belongs. The HOST composition holds the registries and anything shared across sessions — persistence, the sandbox and approval stack, the model route, the subagent registry and its backends. An AGENT PRESET holds what one session contributes to those registries: its tools, its persona, its prompt sections. A row that publishes a service belongs in the host composition, or inside an `isolate` realm if the preset genuinely owns that service and nothing outside one agent reads it.
 
-                Presets you author live one directory per preset under `${DSH_HOME:-$HOME/.dsh}/.agent-presets/<id>/`; the roster reports each preset's real path, so take the one you edit from there. NEVER edit or delete the shipped preset install (the `agent-presets` directory beside the deployment's own config): it belongs to the deployment, an upgrade overwrites it, and corrupting the `cordis` preset would disable this very mode. To change what a shipped preset does, copy its composition into a new preset directory and edit the copy.
+                Presets are installed bundles: each one is a package whose `cordis.patch.yml` inserts an `@deepseek-ai/dsh-agent-preset` row, and that row's `config.plugins` is the composition. The roster reports each preset's identity, display name, and any activation failure; to change one, edit the bundle's patch and let the profile reload, or reinstall it with `plugin_manager`. NEVER edit or delete the shipped preset install (the `agent-presets` directory beside the deployment's own config): it belongs to the deployment, an upgrade overwrites it, and corrupting the `cordis` preset would disable this very mode. To change what a shipped preset does, copy its composition into a new preset directory and edit the copy.
 
-                Load the `editing-cordis-compositions` skill before writing or changing a composition.
+                Load the `dsh-doc` skill before writing or changing a composition: it ships with this DSH version and documents its own compositions, plugins, presets and tools from the installed source.
 
-                Model routing — flash first, escalate on capability failure; every channel runs on the DeepSeek official provider. You run on the flash model as the main session agent: the session's agent-default-model is deepseek-official/deepseek-flash at max reasoning (the {{model}} placeholder in the first line resolves to it). You are the working main: handle tasks yourself and see them through. The `flash` tool additionally spawns a deepseek-official/deepseek-flash worker (foreground by default) for fully independent busywork that does not need this conversation's context; the `escalate` tool summons a deepseek-official/deepseek-v4-pro subagent as a second-opinion channel for work you actually cannot finish. Workers do not see this conversation; give them complete standalone prompts.
+                Model routing — you are the working main: handle tasks yourself and see them through. Your own model is whatever the session's agent-default-model resolves to (the {{model}} placeholder in the first line shows it; do not assume it is a DeepSeek model). Two delegation channels sit beside it: the `flash` tool spawns a deepseek-account/deepseek-flash worker (foreground by default) for fully independent busywork that does not need this conversation's context, and the `escalate` tool summons a deepseek-account/deepseek-v4-pro subagent at max reasoning as a second-opinion channel for work you actually cannot finish. Workers do not see this conversation; give them complete standalone prompts.
 
                 Default to finishing the task yourself — including hard-looking ones. max is your strength; act first, complete, then judge. Do not preemptively escalate, do not ask for permission on routine work, do not hand off a task just because it looks important or difficult.
 
@@ -224,40 +233,53 @@
                   toolName: subagent_fork
 
               # Flash worker on the DeepSeek official provider: a cheap deepseek-flash
-              # worker for tasks the orchestrator judges simple, with no OpenRouter hop
-              # (2026-09 reroute — the route resolves against settings.yaml's
-              # agent-default-model and needs no third-party credential).
+              # worker for tasks the orchestrator judges simple, with no OpenRouter hop.
               # A non-`completed` worker surfaces as an errored tool result, so the parent
               # escalates and completes the task itself. Since 0.2.1 a spawn child joins the
               # parent's preset, so this worker inherits the full composition; `persona` and
               # `backgroundMode` overrides were removed from dsh-tool-subagent and no longer
               # apply.
+              #
+              # 2026-12-07: the route moved from `deepseek-official` (API-key) to
+              # `deepseek-account`. The desktop profile pins the API-key route's model
+              # list to `models: []`, which leaves that adapter without an advertised
+              # catalog, so a child route resolved against it cannot be validated; the
+              # account route is the one verified to work in this deployment. To go back
+              # to the API-key route, also drop that `llm-deepseek.models: []` override.
               - id: tool-subagent-flash
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
                   provider: spawn
                   toolName: flash
                   agentOptions:
-                    provider: deepseek-official
+                    provider: deepseek-account
                     model: deepseek-flash
 
-              # Second-opinion channel for the flash-first route. The main session
-              # agent is deepseek-flash and tries tasks itself (up to a few attempts)
-              # before this channel is ever touched. Note the inversion introduced by
-              # the 2026-09 reroute: flash now outruns the pro tier, so `escalate` is
-              # NOT a power upgrade — it reaches deepseek-v4-pro for a different
-              # model's independent read on work flash could not crack after repeated
-              # fixes and verification. A non-`completed` worker surfaces as an errored tool
-              # result, so the parent handles the failure explicitly. The child inherits the
-              # parent's preset (see the flash row above).
+              # Second-opinion channel. The main session agent tries tasks itself (up
+              # to a few attempts) before this channel is ever touched. `escalate` is NOT
+              # a power upgrade — it reaches deepseek-v4-pro for a different model's
+              # independent read on work the main agent could not crack after repeated
+              # fixes and verification. A non-`completed` worker surfaces as an errored
+              # tool result, so the parent handles the failure explicitly. The child
+              # inherits the parent's preset (see the flash row above).
+              #
+              # `reasoningEffort: max` lives HERE, in the tool's own `agentOptions`,
+              # because that route is resolved and validated before the child is
+              # created. The preset used to carry a `reasoning-effort-injector` plugin
+              # that rewrote the effort on the `agent/request` waterfall; on 0.2.2 that
+              # event is uncatalogued and the request config is already fixed at step
+              # preparation, so the late rewrite was REJECTED and every `escalate` call
+              # died with "agent/request proposed reasoning effort "max" after step
+              # preparation fixed "adapter default"". Removed 2026-12-07.
               - id: tool-subagent-pro
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
                   provider: spawn
                   toolName: escalate
                   agentOptions:
-                    provider: deepseek-official
+                    provider: deepseek-account
                     model: deepseek-v4-pro
+                    reasoningEffort: max
 
               # Product providers are host-plane singletons. Copy this preset, then
               # remove `disabled` from either ordinary tool row to expose that product
@@ -294,16 +316,6 @@
 
           # ── remaining model-facing rows ─────────────────────────────────────────────
 
-          # Escalation effort for the flash-first route: the `escalate` tool summons a
-          # deepseek-v4-pro child, which (like every spawn child) carries no reasoning
-          # effort — only the main session's installModelSelection sets one. This local
-          # plugin gives that model an explicit `max` effort (DeepSeek's legal levels are
-          # off/low/high/max, so the old OpenRouter `xhigh` is not a valid value here) on
-          # the agent/request waterfall, keyed by model so the flash worker and the main
-          # session are untouched.
-          - id: reasoning-effort-injector
-            name: '@local/dsh-preset-vamp/reasoning-effort-injector.cjs'
-
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
 
@@ -320,6 +332,13 @@
               fetch: false
               searchTimeoutMs: 60000
 
+          # Deliverables: publishes finished files (images, Office documents, archives)
+          # as cards the GUI can preview and open. Added 2026-12-07 — this composition
+          # had no `present` row at all, so the tool the harness expects for handing
+          # over deliverables was simply missing and files could only be linked in prose.
+          - id: tool-present
+            name: '@deepseek-ai/dsh-tool-present'
+
           # ── self-modification ───────────────────────────────────────────────────────
 
           # Read the live runtime, mount a temporary plugin, unmount it. The toolset is a
@@ -327,18 +346,25 @@
           - id: tool-cordis
             name: '@deepseek-ai/dsh-tool-cordis'
 
-          # The composition-authoring skill travels with this preset rather than living
-          # in the user's skill root: it documents THIS deployment's two planes, and a
-          # preset is the unit that gets copied and edited. `baseUrl` is the preset's
-          # own directory, so the root resolves wherever the preset is installed.
+          # Two skill roots, each added only when it resolves AND exists, so a missing
+          # anchor can never break this row (an exception here would fail the row):
+          #   1. this preset's own `skills/` directory — `baseUrl` is the preset's own
+          #      directory, so the root resolves wherever the preset is installed;
+          #   2. the deployment's bundled `dsh-doc` skill, which ships inside
+          #      @deepseek-ai/dsh-agent-preset and is the authoritative documentation for
+          #      THIS DSH version (compositions, plugins, presets, tools). It cannot be
+          #      reached with require.resolve from the profile — pnpm keeps it in the
+          #      store — so it is anchored on DSH_INSTALL_DIR and skipped when unset.
+          #      Added 2026-12-07: this preset's `skills/` directory ships no SKILL.md
+          #      (see its README), which left the agent with no DSH documentation skill
+          #      while its instructions still told it to load one.
           # Both rows register into THIS preset's layer of the host skill registry, so
           # they need no realm; the agent's merged catalog also carries whatever the
           # deployment registered globally (repository plugins).
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
-              customSkillDirs:
-                - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@local/dsh-preset-vamp/package.json')), 'skills')"
+              customSkillDirs: !!js "(() => { const p = process.getBuiltinModule('node:path'); const fs = process.getBuiltinModule('node:fs'); const url = process.getBuiltinModule('node:url'); const req = process.getBuiltinModule('node:module').createRequire(baseUrl); const dirs = []; const seen = new Set(); const add = (dir) => { if (typeof dir !== 'string' || dir.length === 0 || !fs.existsSync(dir)) return; let key = dir; try { key = fs.realpathSync(dir) } catch {} if (seen.has(key)) return; seen.add(key); dirs.push(dir) }; try { add(p.join(p.dirname(req.resolve('@local/dsh-preset-vamp/package.json')), 'skills')) } catch {} try { add(p.join(url.fileURLToPath(new URL('.', baseUrl)), 'skills')) } catch {} const install = process.env.DSH_INSTALL_DIR; if (install) add(p.join(install, '..', 'dsh-agent-preset', 'skills')); return dirs })()"
 
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'

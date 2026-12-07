@@ -8,21 +8,21 @@
 | [`vamp/`](./vamp) | 傲娇吸血鬼模式 | 自称「本小姐」的白毛红瞳傲娇吸血鬼大小姐 |
 | [`neko/`](./neko) | 猫娘模式 | 自称「本喵」的温柔猫娘 |
 
-所有人格都是**表现层(presentation layer)人格**:编码能力、工具、插件实验、安全约束与 DSH 自带预设完全一致,只有说话风格变了。三个人格都内置 flash 先行、能力受限才升级的动态模型路由:主会话运行 `deepseek-official` 的 `deepseek-flash`(max 推理),杂务由同款 flash 使魔分担;`escalate` 通道保留 `deepseek-v4-pro`,但语义是「换一个模型对卡住的问题做独立复查」而非「升级到更强的模型」。
+所有人格都是**表现层(presentation layer)人格**:编码能力、工具、插件实验、安全约束与 DSH 自带预设完全一致,只有说话风格变了。三个人格都带两条委派通道:`flash`(`deepseek-account/deepseek-flash`)分担杂务,`escalate`(`deepseek-account/deepseek-v4-pro`,max 推理)作为「换一个模型对卡住的问题做独立复查」的第二意见——不是「升级到更强的模型」。**主会话自己的模型不由预设决定**,而是 profile 的 `agent-default-model`(以会话首行渲染出的模型为准,不一定是 DeepSeek)。
 
-> `gokou-ruri` 的 `agentOptions.provider` 用 `deepseek-account`,`neko` / `vamp` 仍用 `deepseek-official`。两条路由都在 `dsh-base` 里挂载,仅凭 `DEEPSEEK_API_KEY` 两者都可用,无需登录。
+> 2026-12-07 起三个预设的委派通道**统一用 `deepseek-account`**(此前 `neko` / `vamp` 用 `deepseek-official`)。原因:桌面 profile 把 API-key 通道的模型表钉成了 `llm-deepseek.models: []`,该适配器因此没有可校验的模型目录,子代路由过不了校验;账号通道是本机实测可用的那条。想改回 API-key 通道,请同时去掉 profile 里那个 `models: []` 覆盖。
 
 ## 版本要求
 
 本仓库自 2026-09-30 起使用 **DSH 0.2.0 及以后**的预设格式:bundle 补丁 + `@deepseek-ai/dsh-agent-preset` 声明行。
 
-已在 **DSH 0.2.2-rc.5** 上实测:三个预设全部 HEALTHY(注册表无 `broken`),三个配套外观插件的客户端半区全部进入 boot graph。
+已在 **DSH 0.2.2-rc.5** 上实测:三个预设全部 HEALTHY(注册表无 `broken`)。配套外观插件另见 [dsh-appearance-plugins](https://github.com/MisakaZentai/dsh-appearance-plugins) —— 注意那边「进入 boot graph」不等于「已生效」,2026-12-07 已修掉三个插件静默失效的根因(`apply` 里直接读尚未提供的服务会抛错)。
 
 DSH 0.2.0 移除了两样旧机制,本仓库的旧版安装方式因此失效:
 
 | 旧机制 | 现状 |
 | --- | --- |
-| `$DSH_HOME/.agent-presets/<id>/agent.cordis.yml` 目录 | **不再被读取**。官方 `editing-cordis-compositions` 技能写明 "Nothing reads that directory any more" |
+| `$DSH_HOME/.agent-presets/<id>/agent.cordis.yml` 目录 | **不再被读取**(0.2.0 起预设改为 bundle 形态,声明行由包的 `cordis.patch.yml` 插入) |
 | `cordis_define` / `cordis_run` 动态插件 | 工具集只剩 `cordis_inspect_list` / `cordis_inspect_query` |
 
 每个预设目录现在是一个可直接安装的 bundle。
@@ -57,7 +57,6 @@ gokou-ruri/
 ├── package.json       # bundle 清单:dsh.bundle.patch 指向下面的补丁
 ├── cordis.patch.yml   # insert 一个 @deepseek-ai/dsh-agent-preset 声明行,
 │                      #   预设的全部插件行在它 config.plugins 里
-├── reasoning-effort-injector.cjs  # 推理强度注入(escalate 通道专用)
 ├── session-log-reader.js          # read_session_log 工具(只读,内存解码 zstd)
 ├── memory-book.js                 # 回忆册:自动注入 + 只追加的 remember 工具
 ├── memories.md        # 回忆册**模板**(正本在 $DSH_HOME/memories/gokou-ruri.md,不在仓库里)
@@ -89,7 +88,8 @@ git diff --cached --stat
 
 - 预设本体从 DeepSeek Harness 自带 `cordis` 预设复制而来,只改动了 persona 行与模型路由。迁移到 0.2.0 bundle 格式时另外做了两处必要改动:把已不再发布的 `@deepseek-ai/dsh-workflow-worker-thread` 换成 `@deepseek-ai/dsh-workflow-ptc`;把本地文件引用从预设相对路径改为包内子路径。
 - 0.2.1 / 0.2.2 的破坏性改动已适配:`@deepseek-ai/dsh-tool-subagent-control` 的独立 `/list-agents` 子路径导出已移除(该行必须删掉,否则整个预设被注册表判为 broken 而**无法选择**);`dsh-tool-subagent` 不再接受 `persona` / `toolFilter` / `backgroundMode` / `enableRunInBackground`,`modelSelectionSettings` 改名为 `modelSelection`。因此 flash / escalate 子任务不再有「紧凑的逐子级人格」,而是**加入父方当前 preset**、继承完整组合。
-- 本仓库**不再附带**源自 DSH 部署的 `skills/` 技能文档(避免再分发),各预设的 `skills/` 目录只留一份指路 README;官方组合编辑指南请见 [DeepSeek Harness 官方仓库](https://github.com/deepseek-ai/deepseek-harness)。
+- 2026-12-07 修掉一处**会打断 `escalate`** 的问题:三个预设原先都带 `reasoning-effort-injector.cjs`,它在 `agent/request` 瀑布上事后改写 `reasoningEffort`;0.2.2 里请求配置在 step preparation 就定死,事后改写被拒绝,于是**每次 `escalate` 都失败**(`agent/request proposed reasoning effort "max" after step preparation fixed "adapter default"`)。该插件已删除,推理强度改由 `tool-subagent-pro` 行的 `agentOptions.reasoningEffort: max` 提供——这条路由在创建子代之前就会被校验。同批改动:三个预设都补上了 `tool-present` 行(此前完全没有 `present` 工具);`read_session_log` 从已移除的 `persistence.readRaw` 迁到 `open → read → close`。
+- 本仓库**不再附带**源自 DSH 部署的 `skills/` 技能文档(避免再分发),各预设的 `skills/` 目录只留一份指路 README。2026-12-07 起改为**直接挂载已安装的 `@deepseek-ai/dsh-agent-preset/skills`**(内含 `dsh-doc`:本机这一版 DSH 的权威文档,含 compositions / plugin-development / host-plugin 等参考);挂载表达式只在目录真实存在时才把它加进去,锚点缺失不会让 `skill-filesystem` 行失败。
 - **非官方项目**:与 DeepSeek Harness 官方及原作版权方无任何关联;角色形象与台词梗出自轻小说《我的妹妹哪有这么可爱!》(伏见司 著,电击文库),版权归原作者与版权方所有;本仓库为**同人性质,非商用**。
 - 代码按 `LICENSE`(MIT)授权;人格文本与角色元素仅限同人非商用使用。
 - 使用前请遵守 DeepSeek Harness 与其依赖包各自的许可证。
