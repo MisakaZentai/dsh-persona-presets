@@ -9,3 +9,6 @@ desktop.ini
 
 # Logs
 *.log
+
+# 本机记忆正本(绝不入库)
+memories.local.md

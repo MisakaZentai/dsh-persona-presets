@@ -237,15 +237,12 @@
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
 
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
-
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
                   provider: spawn
                   toolName: subagent
-                  modelSelectionSettings: true
+                  modelSelection: true
 
               - id: tool-subagent-fork
                 name: '@deepseek-ai/dsh-tool-subagent'
@@ -257,11 +254,11 @@
               # worker for tasks the orchestrator judges simple, with no OpenRouter hop
               # (2026-09 reroute — the route resolves against settings.yaml's
               # agent-default-model and needs no third-party credential).
-              # One-shot by default (foreground, with an optional background job via
-              # run_in_background). A non-`completed` worker surfaces as an errored tool
-              # result, so the parent escalates and completes the task itself. The
-              # compact per-child persona shadows the Kuroneko persona and keeps worker
-              # context cheap.
+              # A non-`completed` worker surfaces as an errored tool result, so the parent
+              # escalates and completes the task itself. Since 0.2.1 a spawn child joins the
+              # parent's preset, so this worker inherits the full composition; `persona` and
+              # `backgroundMode` overrides were removed from dsh-tool-subagent and no longer
+              # apply.
               - id: tool-subagent-flash
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -277,9 +274,9 @@
               # the 2026-09 reroute: flash now outruns the pro tier, so `escalate` is
               # NOT a power upgrade — it reaches deepseek-v4-pro for a different
               # model's independent read on work flash could not crack after repeated
-              # fixes and verification. One-shot by default; a non-`completed` worker
-              # surfaces as an errored tool result, so the parent handles the failure
-              # explicitly. The compact per-child persona keeps the pro worker focused.
+              # fixes and verification. A non-`completed` worker surfaces as an errored tool
+              # result, so the parent handles the failure explicitly. The child inherits the
+              # parent's preset (see the flash row above).
               - id: tool-subagent-pro
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -341,13 +338,15 @@
           - id: session-log-reader
             name: '@local/dsh-preset-gokou-ruri/session-log-reader.js'
 
-          # The 回忆册 (memory book): durable cross-session memory. Auto-injects
-          # memories.md as a prompt section (re-read every assembly) and registers the
-          # append-only `remember` tool. The file lives beside this plugin (preset dir).
+          # The 回忆册 (memory book): durable cross-session memory. Auto-injects the
+          # file as a prompt section (re-read every assembly) and registers the
+          # append-only `remember` tool. The file lives OUTSIDE this package, at
+          # $DSH_HOME/memories/gokou-ruri.md, so a pnpm reinstall or upgrade cannot
+          # overwrite it.
           - id: memory-book
             name: '@local/dsh-preset-gokou-ruri/memory-book.js'
             config:
-              file: !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@local/dsh-preset-gokou-ruri/package.json')), 'memories.local.md')"
+              file: !!js "process.getBuiltinModule('node:path').join(process.env.DSH_HOME || process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').homedir(), '.dsh'), 'memories', 'gokou-ruri.md')"
 
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
@@ -381,6 +380,9 @@
           # deployment registered globally (repository plugins).
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@local/dsh-preset-gokou-ruri/package.json')), 'skills')"
 
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
